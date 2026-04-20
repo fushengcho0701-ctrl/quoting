@@ -10,11 +10,10 @@
         .card { border: none; box-shadow: 0 4px 15px rgba(0,0,0,0.08); border-radius: 12px; margin-bottom: 25px; }
         .loading-screen { position: fixed; top:0; left:0; width:100%; height:100%; background:white; z-index:9999; display:flex; flex-direction:column; justify-content:center; align-items:center; }
         .total-panel { background: #fff; padding: 25px; border-radius: 12px; border-left: 6px solid #198754; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
-        .freight-preview { background-color: #f8f9fa; border-radius: 8px; padding: 15px; margin-top: 10px; display: none; border: 1px solid #dee2e6; }
+        .freight-preview { background-color: #f8f9fa; border-radius: 8px; padding: 15px; margin-top: 10px; display: none; }
         .tax-note { font-size: 0.82rem; color: #777; margin-top: 15px; border-top: 1px dashed #ccc; padding-top: 10px; }
         .table thead { background-color: #212529; color: white; font-size: 0.8rem; }
-        .table tbody { font-size: 0.85rem; }
-        .fw-bold-green { color: #198754; font-weight: bold; }
+        .sci-name { font-style: italic; color: #6c757d; font-size: 0.75rem; display: block; margin-top: 2px; }
     </style>
 </head>
 <body>
@@ -30,7 +29,6 @@
     <div class="card p-4">
         <label class="fw-bold mb-2">Step 1: Select Destination Airport</label>
         <select id="airSel" class="form-select form-select-lg" onchange="showFreightPreview()"></select>
-        
         <div id="freightPreview" class="freight-preview">
             <label class="small fw-bold text-success mb-2">Freight Rate Preview (Per KG):</label>
             <div class="row text-center small">
@@ -83,12 +81,13 @@
     <div class="total-panel mt-4">
         <div class="row align-items-center">
             <div class="col-md-6 border-end">
-                <h5 class="mb-1 text-muted">Total Gross Weight: <span id="tw" class="text-dark fw-bold">0.00</span> kg</h5>
+                <h5 class="mb-1 text-muted">Total Weight: <span id="tw" class="text-dark fw-bold">0.00</span> kg</h5>
                 <p class="mb-0 small text-primary">Current Applied Rate: $<span id="ar">0.00</span> / kg</p>
                 <div class="tax-note">
                     <strong>Export Calculation Guide:</strong><br>
                     - Weight/Box = (Bun/Box × Approx. Wt/Bunch).<br>
-                    - Total Shipping = [(Total Weight × Freight Rate) + $69.30 Doc Fee] × 1.05 Tax.
+                    - Tax (5%) = (Total Weight × Freight Rate) × 0.05.<br>
+                    - Total Shipping = (Total Weight × Freight Rate) + Tax + $69.30 Doc Fee.
                 </div>
             </div>
             <div class="col-md-6 text-end ps-4">
@@ -104,39 +103,28 @@
 </div>
 
 <script>
-    // 指向你的 Google Apps Script API
     const API_URL = "https://script.google.com/macros/s/AKfycbx008EgWV8yGSDZi6afkXSdB25P3LkAy_xs1vJSrJiRnjjtrOA0Hzl34yNiPA9BtIGV/exec"; 
-    
     let db = {};
     let cart = [];
 
-    // 初始化：從 GAS 抓取最新試算表資料
     window.onload = () => {
-        fetch(API_URL)
-            .then(res => res.json())
-            .then(res => {
-                if (res.error) { alert("Database Error: " + res.error); return; }
-                db = res;
-                initUI();
-                document.getElementById('loader').style.display = 'none';
-                document.getElementById('content').style.display = 'block';
-            })
-            .catch(err => {
-                console.error(err);
-                alert("Connection failed. Please check if GAS is deployed to 'Anyone'.");
-            });
+        fetch(API_URL).then(res => res.json()).then(res => {
+            db = res;
+            initUI();
+            document.getElementById('loader').style.display = 'none';
+            document.getElementById('content').style.display = 'block';
+        });
     };
 
     function initUI() {
-        const air = document.getElementById('airSel');
-        air.add(new Option("-- Choose Destination Airport --", ""));
-        db.airportNames.forEach(n => air.add(new Option(n, n)));
         const vs = document.getElementById('varSel');
         vs.add(new Option("-- Select Variety --", ""));
         db.varieties.forEach(v => vs.add(new Option(v.name, v.name)));
+        const air = document.getElementById('airSel');
+        air.add(new Option("-- Choose Airport --", ""));
+        db.airportNames.forEach(n => air.add(new Option(n, n)));
     }
 
-    // 當品種改變時，動態更新 Box Type 下拉選單 (根據試算表 H/K 欄)
     function updateBoxOptions() {
         const vName = document.getElementById('varSel').value;
         const boxSel = document.getElementById('boxSel');
@@ -147,39 +135,24 @@
         if (v.type2 && v.type2 !== "undefined" && v.type2 !== "") boxSel.add(new Option(v.type2, "type2"));
     }
 
-    // 顯示 Step 1 下方的階梯價格預覽
-    function showFreightPreview() {
-        const airName = document.getElementById('airSel').value;
-        const preview = document.getElementById('freightPreview');
-        if (!airName) { preview.style.display = 'none'; return; }
-        
-        const rules = db.freightRules.filter(r => r.airport === airName);
-        document.getElementById('rate45').innerText = '$' + rules.find(r => r.level === 45).rate.toFixed(2);
-        document.getElementById('rate100').innerText = '$' + rules.find(r => r.level === 100).rate.toFixed(2);
-        document.getElementById('rate500').innerText = '$' + rules.find(r => r.level === 500).rate.toFixed(2);
-        preview.style.display = 'block';
-        calcAll();
-    }
-
     function addItem() {
         const vName = document.getElementById('varSel').value;
         const bSlot = document.getElementById('boxSel').value;
         const bQty = parseInt(document.getElementById('qtyInp').value);
-        if (!vName || !bSlot || bQty <= 0) return;
+        if (!vName || !bSlot) return;
 
         const v = db.varieties.find(x => x.name === vName);
         const bType = (bSlot === "type1") ? v.type1 : v.type2;
         const bPerBox = (bSlot === "type1") ? v.qty1 : v.qty2;
         const uWeight = (bSlot === "type1") ? v.wt1 : v.wt2;
         
-        const singleBoxWeight = bPerBox * uWeight;
-
         cart.push({
-            name: vName, type: bType, bQty, bPerBox,
+            name: vName, sciName: v.sciName,
+            type: bType, bQty, bPerBox,
             uFob: v.fob,
             fobSub: bQty * bPerBox * v.fob,
-            wtPerBox: singleBoxWeight,
-            totalWt: bQty * singleBoxWeight
+            wtPerBox: bPerBox * uWeight,
+            totalWt: bQty * (bPerBox * uWeight)
         });
         render();
     }
@@ -191,7 +164,10 @@
         cart.forEach((c, i) => {
             ft += c.fobSub; tw += c.totalWt;
             body.innerHTML += `<tr>
-                <td class="text-start ps-3 fw-bold text-uppercase">${c.name}</td>
+                <td class="text-start ps-3">
+                    <span class="fw-bold text-uppercase">${c.name}</span>
+                    <span class="sci-name">${c.sciName}</span>
+                </td>
                 <td>${c.type} (${c.bQty})</td>
                 <td>$${c.uFob.toFixed(2)}</td>
                 <td>${c.bPerBox}</td>
@@ -206,16 +182,23 @@
         calcAll();
     }
 
+    function showFreightPreview() {
+        const airName = document.getElementById('airSel').value;
+        if (!airName) { document.getElementById('freightPreview').style.display = 'none'; return; }
+        const rules = db.freightRules.filter(r => r.airport === airName);
+        document.getElementById('rate45').innerText = '$' + rules.find(r => r.level === 45).rate.toFixed(2);
+        document.getElementById('rate100').innerText = '$' + rules.find(r => r.level === 100).rate.toFixed(2);
+        document.getElementById('rate500').innerText = '$' + rules.find(r => r.level === 500).rate.toFixed(2);
+        document.getElementById('freightPreview').style.display = 'block';
+        calcAll();
+    }
+
     function calcAll() {
         const tw = parseFloat(document.getElementById('tw').innerText);
         const ft = parseFloat(document.getElementById('ft').innerText);
         const airName = document.getElementById('airSel').value;
-        
         if (!airName || tw === 0) { 
             document.getElementById('gt').innerText = ft.toFixed(2); 
-            document.getElementById('ar').innerText = "0.00";
-            document.getElementById('allShip').innerText = "0.00";
-            document.getElementById('tax').innerText = "0.00";
             return; 
         }
 
@@ -227,9 +210,10 @@
 
         const freightOnly = tw * r;
         const docFee = 69.30;
-        // 規費也需要加計稅金：(運費 + 69.3) * 0.05
-        const tax = (freightOnly + docFee) * 0.05; 
-        const totalShipping = (freightOnly + docFee) + tax;
+        
+        // 修正點 2: 稅金僅計算運費部分 (Weight * Rate) * 0.05
+        const tax = freightOnly * 0.05; 
+        const totalShipping = freightOnly + tax + docFee;
 
         document.getElementById('ar').innerText = r.toFixed(2);
         document.getElementById('tax').innerText = tax.toFixed(2);
