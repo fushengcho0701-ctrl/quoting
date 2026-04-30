@@ -11,8 +11,8 @@
         .loading-screen { position: fixed; top:0; left:0; width:100%; height:100%; background:white; z-index:9999; display:flex; flex-direction:column; justify-content:center; align-items:center; }
         .total-panel { background: #fff; padding: 25px; border-radius: 12px; border-left: 6px solid #198754; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
         .freight-preview { background-color: #f8f9fa; border-radius: 8px; padding: 15px; margin-top: 10px; display: none; }
+        .clearance-section { background-color: #fff9db; border-radius: 12px; padding: 20px; display: none; margin-bottom: 25px; border: 1px solid #ffe066; }
         .tax-note { font-size: 0.82rem; color: #777; margin-top: 15px; border-top: 1px dashed #ccc; padding-top: 10px; }
-        .table thead { background-color: #212529; color: white; font-size: 0.8rem; }
         .sci-name { font-style: italic; color: #6c757d; font-size: 0.75rem; display: block; margin-top: 2px; }
     </style>
 </head>
@@ -26,9 +26,10 @@
 <div class="container" id="content" style="display:none;">
     <h3 class="mb-4 text-center fw-bold text-dark">FwuSheng Flower Quotation System</h3>
 
+    <!-- Step 1 -->
     <div class="card p-4">
         <label class="fw-bold mb-2">Step 1: Select Destination Airport</label>
-        <select id="airSel" class="form-select form-select-lg" onchange="showFreightPreview()"></select>
+        <select id="airSel" class="form-select form-select-lg" onchange="handleAirportChange()"></select>
         <div id="freightPreview" class="freight-preview">
             <label class="small fw-bold text-success mb-2">Freight Rate Preview (Per KG):</label>
             <div class="row text-center small">
@@ -39,19 +40,38 @@
         </div>
     </div>
 
+    <!-- USA Clearance Section -->
+    <div id="clearanceSection" class="clearance-section card">
+        <h5 class="fw-bold text-dark mb-3">USA Clearance Service</h5>
+        <div class="form-check form-switch mb-3">
+            <input class="form-check-input" type="checkbox" id="needClearance" onchange="toggleClearanceOptions()">
+            <label class="form-check-label fw-bold" for="needClearance">Do you need USA Clearance Service?</label>
+        </div>
+        <div id="agentSelectArea" style="display: none;">
+            <label class="small fw-bold mb-2">Select Clearing Agent:</label>
+            <div class="d-flex gap-3">
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="agent" id="hpl" value="HPL" checked onchange="calcAll()">
+                    <label class="form-check-label" for="hpl">HPL Apollo</label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="agent" id="miaF" value="MIAF" onchange="calcAll()">
+                    <label class="form-check-label" for="miaF">MIA Flower</label>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="card p-4">
         <label class="fw-bold mb-2">Step 2: Add Items</label>
         <div class="row g-2">
             <div class="col-md-5">
-                <label class="small text-muted">Variety Name</label>
                 <select id="varSel" class="form-select" onchange="updateBoxOptions()"></select>
             </div>
             <div class="col-md-3">
-                <label class="small text-muted">Box Type</label>
                 <select id="boxSel" class="form-select"></select>
             </div>
             <div class="col-md-2">
-                <label class="small text-muted">Box Qty</label>
                 <input type="number" id="qtyInp" class="form-control" value="1" min="1">
             </div>
             <div class="col-md-2 d-flex align-items-end">
@@ -78,23 +98,25 @@
         </table>
     </div>
 
+    <!-- Summary Panel -->
     <div class="total-panel mt-4">
-        <div class="row align-items-center">
+        <div class="row">
             <div class="col-md-6 border-end">
                 <h5 class="mb-1 text-muted">Total Weight: <span id="tw" class="text-dark fw-bold">0.00</span> kg</h5>
-                <p class="mb-0 small text-primary">Current Applied Rate: $<span id="ar">0.00</span> / kg</p>
-                <div class="tax-note">
-                    <strong>Export Calculation Guide:</strong><br>
-                    - Weight/Box = (Bun/Box × Approx. Wt/Bunch).<br>
-                    - Tax (5%) = (Total Weight × Freight Rate) × 0.05.<br>
-                    - Total Shipping = (Total Weight × Freight Rate) + Tax + $69.30 Doc Fee.
+                <p class="mb-1 small text-primary">Freight Rate: $<span id="ar">0.00</span> / kg</p>
+                <div id="clearanceDetail" class="small mt-3 text-secondary" style="display:none;">
+                    <strong class="text-dark">Estimated Clearance Items:</strong><br>
+                    <span id="cItems"></span>
+                    <div class="mt-2 text-danger fw-bold" style="font-size:0.75rem;">
+                        * Custom Duties based on 14% of FOB. Provide PUN Account Number to avoid additional 5% surcharge.
+                    </div>
                 </div>
             </div>
             <div class="col-md-6 text-end ps-4">
                 <p class="mb-1">FOB Total: $<span id="ft">0.00</span></p>
-                <p class="mb-1 text-muted">Doc Fee: $69.30</p>
-                <p class="mb-1 text-muted">Tax (5%): $<span id="tax">0.00</span></p>
-                <p class="mb-1 fw-bold">Total Shipping: $<span id="allShip">0.00</span></p>
+                <p class="mb-1">Shipping (Rate*Wt + 5% Tax): $<span id="shipOnly">0.00</span></p>
+                <p class="mb-1">Documentation Fee: $69.30</p>
+                <p id="clearanceCostRow" class="mb-1 fw-bold text-success" style="display:none;">USA Clearance Total: $<span id="ct">0.00</span></p>
                 <hr>
                 <h3 class="text-danger fw-bold">Grand Total (CNF): $<span id="gt">0.00</span></h3>
             </div>
@@ -104,31 +126,39 @@
 
 <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbx008EgWV8yGSDZi6afkXSdB25P3LkAy_xs1vJSrJiRnjjtrOA0Hzl34yNiPA9BtIGV/exec"; 
-    let db = {};
-    let cart = [];
+    let db = {}; let cart = [];
 
     window.onload = () => {
         fetch(API_URL).then(res => res.json()).then(res => {
-            db = res;
-            initUI();
+            db = res; initUI();
             document.getElementById('loader').style.display = 'none';
             document.getElementById('content').style.display = 'block';
         });
     };
 
     function initUI() {
-        const vs = document.getElementById('varSel');
-        vs.add(new Option("-- Select Variety --", ""));
+        const vs = document.getElementById('varSel'); vs.add(new Option("-- Select Variety --", ""));
         db.varieties.forEach(v => vs.add(new Option(v.name, v.name)));
-        const air = document.getElementById('airSel');
-        air.add(new Option("-- Choose Airport --", ""));
+        const air = document.getElementById('airSel'); air.add(new Option("-- Choose Airport --", ""));
         db.airportNames.forEach(n => air.add(new Option(n, n)));
     }
 
+    function handleAirportChange() {
+        const air = document.getElementById('airSel').value;
+        const cSec = document.getElementById('clearanceSection');
+        const aSec = document.getElementById('agentSelectArea');
+        
+        cSec.style.display = (air === "LAX" || air === "MIA") ? "block" : "none";
+        aSec.style.display = (air === "MIA") ? "block" : "none";
+        
+        showFreightPreview();
+    }
+
+    function toggleClearanceOptions() { calcAll(); }
+
     function updateBoxOptions() {
         const vName = document.getElementById('varSel').value;
-        const boxSel = document.getElementById('boxSel');
-        boxSel.innerHTML = '';
+        const boxSel = document.getElementById('boxSel'); boxSel.innerHTML = '';
         if (!vName) return;
         const v = db.varieties.find(x => x.name === vName);
         if (v.type1) boxSel.add(new Option(v.type1, "type1"));
@@ -140,42 +170,25 @@
         const bSlot = document.getElementById('boxSel').value;
         const bQty = parseInt(document.getElementById('qtyInp').value);
         if (!vName || !bSlot) return;
-
         const v = db.varieties.find(x => x.name === vName);
-        const bType = (bSlot === "type1") ? v.type1 : v.type2;
         const bPerBox = (bSlot === "type1") ? v.qty1 : v.qty2;
         const uWeight = (bSlot === "type1") ? v.wt1 : v.wt2;
-        
         cart.push({
-            name: vName, sciName: v.sciName,
-            type: bType, bQty, bPerBox,
-            uFob: v.fob,
-            fobSub: bQty * bPerBox * v.fob,
-            wtPerBox: bPerBox * uWeight,
-            totalWt: bQty * (bPerBox * uWeight)
+            name: vName, sciName: v.sciName, type: (bSlot === "type1") ? v.type1 : v.type2, bQty,
+            bPerBox, uFob: v.fob, fobSub: bQty * bPerBox * v.fob, wtPerBox: bPerBox * uWeight, totalWt: bQty * (bPerBox * uWeight)
         });
         render();
     }
 
     function render() {
-        const body = document.getElementById('cartItems');
-        body.innerHTML = '';
+        const body = document.getElementById('cartItems'); body.innerHTML = '';
         let ft = 0, tw = 0;
         cart.forEach((c, i) => {
             ft += c.fobSub; tw += c.totalWt;
-            body.innerHTML += `<tr>
-                <td class="text-start ps-3">
-                    <span class="fw-bold text-uppercase">${c.name}</span>
-                    <span class="sci-name">${c.sciName}</span>
-                </td>
-                <td>${c.type} (${c.bQty})</td>
-                <td>$${c.uFob.toFixed(2)}</td>
-                <td>${c.bPerBox}</td>
-                <td>$${c.fobSub.toFixed(2)}</td>
-                <td>${c.wtPerBox.toFixed(2)}kg</td>
-                <td class="fw-bold">${c.totalWt.toFixed(2)}kg</td>
-                <td><button class="btn btn-sm text-danger border-0" onclick="cart.splice(${i},1);render()">✕</button></td>
-            </tr>`;
+            body.innerHTML += `<tr><td class="text-start ps-3"><span class="fw-bold">${c.name}</span><span class="sci-name">${c.sciName}</span></td>
+            <td>${c.type} (${c.bQty})</td><td>$${c.uFob.toFixed(2)}</td><td>${c.bPerBox}</td><td>$${c.fobSub.toFixed(2)}</td>
+            <td>${c.wtPerBox.toFixed(2)}kg</td><td class="fw-bold">${c.totalWt.toFixed(2)}kg</td>
+            <td><button class="btn btn-sm text-danger border-0" onclick="cart.splice(${i},1);render()">✕</button></td></tr>`;
         });
         document.getElementById('ft').innerText = ft.toFixed(2);
         document.getElementById('tw').innerText = tw.toFixed(2);
@@ -184,41 +197,56 @@
 
     function showFreightPreview() {
         const airName = document.getElementById('airSel').value;
-        if (!airName) { document.getElementById('freightPreview').style.display = 'none'; return; }
+        const preview = document.getElementById('freightPreview');
+        if (!airName) { preview.style.display = 'none'; return; }
         const rules = db.freightRules.filter(r => r.airport === airName);
         document.getElementById('rate45').innerText = '$' + rules.find(r => r.level === 45).rate.toFixed(2);
         document.getElementById('rate100').innerText = '$' + rules.find(r => r.level === 100).rate.toFixed(2);
         document.getElementById('rate500').innerText = '$' + rules.find(r => r.level === 500).rate.toFixed(2);
-        document.getElementById('freightPreview').style.display = 'block';
-        calcAll();
+        preview.style.display = 'block'; calcAll();
     }
 
     function calcAll() {
         const tw = parseFloat(document.getElementById('tw').innerText);
         const ft = parseFloat(document.getElementById('ft').innerText);
-        const airName = document.getElementById('airSel').value;
-        if (!airName || tw === 0) { 
-            document.getElementById('gt').innerText = ft.toFixed(2); 
-            return; 
+        const air = document.getElementById('airSel').value;
+        const needC = document.getElementById('needClearance').checked;
+
+        if (!air || tw === 0) { document.getElementById('gt').innerText = ft.toFixed(2); return; }
+
+        const rules = db.freightRules.filter(r => r.airport === air);
+        let r = tw >= 500 ? rules.find(r => r.level === 500).rate : (tw >= 100 ? rules.find(r => r.level === 100).rate : rules.find(r => r.level === 45).rate);
+        const shipFee = (tw * r) * 1.05;
+        document.getElementById('ar').innerText = r.toFixed(2);
+        document.getElementById('shipOnly').innerText = shipFee.toFixed(2);
+
+        let cCost = 0; let cText = "";
+        if (needC && (air === "LAX" || air === "MIA")) {
+            const agent = document.querySelector('input[name="agent"]:checked').value;
+            const duty = ft * 0.14;
+            
+            if (air === "LAX" || (air === "MIA" && agent === "HPL")) {
+                const handling = Math.max(150, tw * 0.20);
+                const retrieval = Math.max(250, tw * 0.15);
+                cCost = 125 + duty + 12 + 50 + handling + 350 + 15 + retrieval + 50 + (agent === "HPL" ? 100 : 0);
+                cText = `- Clearance: $125 | Duties: $${duty.toFixed(2)} | Import Fee: $12 | Doc: $50<br>- Handling: $${handling.toFixed(2)} | USDA OT: $350 | Mgmt: $15 | Retrieval: $${retrieval.toFixed(2)} | Airline Doc: $50${agent === "HPL" ? " | Runner: $100" : ""}`;
+            } else if (air === "MIA" && agent === "MIAF") {
+                const handling = Math.max(250, tw * 0.35);
+                const totalBoxes = cart.reduce((acc, c) => acc + c.bQty, 0);
+                const pallets = Math.ceil(totalBoxes / 10) * 6;
+                cCost = 55 + 125 + 175 + handling + pallets + (totalBoxes * 1.5) + 35;
+                cText = `- Clearing: $55 | PQ Insp: $125 | Import Fee: $175<br>- Handling: $${handling.toFixed(2)} | Pallets: $${pallets.toFixed(2)} | Storage: $${(totalBoxes*1.5).toFixed(2)} | Pick up: $35`;
+            }
+            document.getElementById('clearanceCostRow').style.display = "block";
+            document.getElementById('clearanceDetail').style.display = "block";
+            document.getElementById('ct').innerText = cCost.toFixed(2);
+            document.getElementById('cItems').innerHTML = cText;
+        } else {
+            document.getElementById('clearanceCostRow').style.display = "none";
+            document.getElementById('clearanceDetail').style.display = "none";
         }
 
-        const rules = db.freightRules.filter(r => r.airport === airName);
-        let r = 0;
-        if (tw >= 500) r = rules.find(r => r.level === 500).rate;
-        else if (tw >= 100) r = rules.find(r => r.level === 100).rate;
-        else r = rules.find(r => r.level === 45).rate;
-
-        const freightOnly = tw * r;
-        const docFee = 69.30;
-        
-        // 修正點 2: 稅金僅計算運費部分 (Weight * Rate) * 0.05
-        const tax = freightOnly * 0.05; 
-        const totalShipping = freightOnly + tax + docFee;
-
-        document.getElementById('ar').innerText = r.toFixed(2);
-        document.getElementById('tax').innerText = tax.toFixed(2);
-        document.getElementById('allShip').innerText = totalShipping.toFixed(2);
-        document.getElementById('gt').innerText = (ft + totalShipping).toFixed(2);
+        document.getElementById('gt').innerText = (ft + shipFee + 69.30 + cCost).toFixed(2);
     }
 </script>
 </body>
